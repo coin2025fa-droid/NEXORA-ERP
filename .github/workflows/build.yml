@@ -1,0 +1,55 @@
+
+name: Build NEXORA ERP APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          unzip NEXORA_Android_Project.zip
+          cd NEXORA_Android_Project
+          echo "PROJECT_DIR=$PWD" >> $GITHUB_ENV
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install and build
+        working-directory: NEXORA_Android_Project
+        run: |
+          npm install
+          npm run build
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: NEXORA_Android_Project/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-ERP-APK
+          path: NEXORA_Android_Project/android/app/build/outputs/apk/debug/app-debug.apk

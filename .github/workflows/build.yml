@@ -20,8 +20,7 @@ jobs:
       - name: Extract project ZIP
         run: |
           unzip NEXORA_Android_Project.zip
-          cd NEXORA_Android_Project
-          echo "PROJECT_DIR=$PWD" >> $GITHUB_ENV
+          test -d NEXORA_Android_Project
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -41,6 +40,57 @@ jobs:
           npm run build
           npx cap add android
           npx cap sync android
+
+      - name: Fix Android FileProvider conflict
+        working-directory: NEXORA_Android_Project
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+
+          if 'xmlns:tools=' not in s:
+              s = s.replace(
+                  '<manifest ',
+                  '<manifest xmlns:tools="http://schemas.android.com/tools" ',
+                  1
+              )
+
+          def patch_tag(pattern, attribute, value, source):
+              match = re.search(pattern, source, re.S)
+              if not match:
+                  raise SystemExit("لم يتم العثور على العنصر المطلوب: " + pattern)
+
+              tag = match.group(0)
+              if attribute in tag:
+                  tag = re.sub(
+                      re.escape(attribute) + r'="[^"]*"',
+                      attribute + '="' + value + '"',
+                      tag
+                  )
+              else:
+                  tag = tag[:-1] + ' ' + attribute + '="' + value + '">'
+              return source[:match.start()] + tag + source[match.end():]
+
+          s = patch_tag(
+              r'<provider\b(?=[^>]*android:name="androidx\.core\.content\.FileProvider")[^>]*>',
+              'tools:replace',
+              'android:authorities',
+              s
+          )
+
+          s = patch_tag(
+              r'<meta-data\b(?=[^>]*android:name="android\.support\.FILE_PROVIDER_PATHS")[^>]*>',
+              'tools:replace',
+              'android:resource',
+              s
+          )
+
+          p.write_text(s)
+          print("تم تطبيق إصلاح FileProvider")
+          PY
 
       - name: Build APK
         working-directory: NEXORA_Android_Project/android
